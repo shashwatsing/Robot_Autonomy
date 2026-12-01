@@ -1,0 +1,150 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.7in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, urlcolor=blue, linkcolor=black]{hyperref}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+% Shows the screenshot if the file exists, otherwise a labeled placeholder box.
+\newcommand{\screenshot}[3]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=#2,height=#3,keepaspectratio]{#1}}%
+    {\fbox{\parbox[c][#3][c]{#2}{\centering\small Screenshot placeholder\\\texttt{\detokenize{#1}}}}}}
+
+\newcommand{\studentname}{Shashwat Singh}
+\newcommand{\andrewid}{shashwa3}
+
+\begin{document}
+
+%======================================================================
+% COLLISION DETECTION SECTION
+%======================================================================
+\begin{center}
+  {\large\bfseries 16-662 Robot Autonomy -- Homework 2: Collision Checking and Motion Planning}\\[2pt]
+  \studentname\ (\andrewid)
+\end{center}
+
+\section*{1. Cuboid-Cuboid Collision Detection}
+
+Each test cuboid is checked against the reference cuboid with the Separating Axis Theorem. The cuboids collide if their projections overlap on every axis. Touching faces and full enclosure count as collisions.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{c c c c c}
+    \toprule
+    Test case & Origin (m) & Orientation (rad) & Dimensions (m) & Collision? \\
+    \midrule
+    1 & $(0,\ 1,\ 0)$          & $(0,\ 0,\ 0)$          & $(0.8,\ 0.8,\ 0.8)$ & \textbf{No}  \\
+    2 & $(1.5,\ -1.5,\ 0)$     & $(1,\ 0,\ 1.5)$        & $(1,\ 3,\ 3)$       & \textbf{No}  \\
+    3 & $(0,\ 0,\ -1)$         & $(0,\ 0,\ 0)$          & $(2,\ 3,\ 1)$       & \textbf{Yes} \\
+    4 & $(3,\ 0,\ 0)$          & $(0,\ 0,\ 0)$          & $(3,\ 1,\ 1)$       & \textbf{Yes} \\
+    5 & $(-1,\ 0,\ -2)$        & $(0.5,\ 0,\ 0.4)$      & $(2,\ 0.7,\ 2)$     & \textbf{Yes} \\
+    6 & $(1.8,\ 0.5,\ 1.5)$    & $(-0.2,\ 0.5,\ 0)$     & $(1,\ 3,\ 1)$       & \textbf{No}  \\
+    7 & $(0,\ -1.2,\ 0.4)$     & $(0,\ 0.785,\ 0.785)$  & $(1,\ 1,\ 1)$       & \textbf{Yes} \\
+    8 & $(-0.8,\ 0,\ -0.5)$    & $(0,\ 0,\ 0.2)$        & $(1,\ 0.5,\ 0.5)$   & \textbf{Yes} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section*{Robot Bounding Boxes}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \screenshot{bounding_boxes_home_iso.png}{\linewidth}{0.36\textheight}
+    \subcaption{Isometric view}
+  \end{minipage}\hfill
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \screenshot{bounding_boxes_home_side.png}{\linewidth}{0.36\textheight}
+    \subcaption{Side view ($x$--$z$ plane)}
+  \end{minipage}
+  \captionsetup{justification=raggedright, singlelinecheck=false}
+  \caption{Franka collision boxes at the home configuration.}
+\end{figure}
+
+\newpage
+%======================================================================
+% MOTION PLANNING SECTIONS
+%======================================================================
+\begin{center}
+  {\large\bfseries 16-662 Robot Autonomy -- Homework 2: Motion Planning}\\[2pt]
+  \studentname\ (\andrewid)
+\end{center}
+
+Both planners plan in joint space for joints 1--5. Joints 6 and 7 are held at their start values, which equal the goal values ($150^\circ$ and $0^\circ$). The straight joint-space motion from start to goal collides with the central block, so both planners have to lift the arm over it. Each video shows one start-to-goal pass of the plan in MuJoCo, rendered at real-time speed with the provided position controller.
+
+\section*{2. RRT Motion Planning}
+
+\textbf{Planner.} RRT-Connect with a 20\% goal bias: the tree grows from its nearest vertex toward each sample in 0.2\,rad steps until it reaches the sample or hits an obstacle.
+
+\textbf{Path shortening.} 150 random shortcuts: if two waypoints can be joined by a collision-free straight line, the waypoints between them are removed.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{l c c}
+    \toprule
+     & Without path shortening & With path shortening \\
+    \midrule
+    Waypoints in plan & 65 & 5 \\
+    Joint-space path length & 12.76\,rad & 7.95\,rad \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The RRT tree had 560 vertices when the goal was reached. Both videos use the same tree and raw path.
+
+\begin{itemize}
+  \item RRT without path shortening: \url{https://youtu.be/KIVU7qYAjFM}
+  \item RRT with path shortening: \url{https://youtu.be/y0e3zOJ69gM}
+\end{itemize}
+
+\section*{3. PRM Motion Planning}
+
+\textbf{Roadmap.} 1000 collision-free random configurations, each connected to every vertex within 2\,rad whose straight edge is collision-free (checked every 0.1\,rad). The roadmap has 22{,}227 edges and took about 8 minutes to build.
+
+\textbf{Query.} Best-first search from start to goal through the roadmap. The plan passes through 5 waypoints, including the start and goal.
+
+\begin{itemize}
+  \item PRM: \url{https://youtu.be/CrcucOguOWU}
+\end{itemize}
+
+\newpage
+\section*{4. Extra Observations}
+
+All three plans side by side (the shorter videos loop): \url{https://youtu.be/RDiWWq2ZXmI}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{l c c c}
+    \toprule
+     & Waypoints & Total joint motion & Time to goal \\
+    \midrule
+    RRT w/o shortening & 65 & 9.22\,rad & 135\,s \\
+    RRT w/ shortening  & 5  & 5.82\,rad & 84\,s  \\
+    PRM                & 5  & 4.80\,rad & 68\,s  \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Total joint motion is the sum, over the straight segments of a plan, of the largest change of any single joint (joints 1--5). The controller tracks the plan in 0.01\,rad steps of this joint and takes about 0.14\,s per step in all three runs.
+
+\textbf{1. Execution time depends on the total joint motion, not only on the number of waypoints.}
+\begin{itemize}
+  \item RRT without shortening has both the most waypoints and the most total joint motion, so it takes the longest to reach the goal.
+  \item RRT with shortening reaches the goal sooner than without shortening because its total joint motion to reach the goal is lower.
+  \item PRM and RRT with shortening have the same number of waypoints, but PRM's total joint motion is comparatively lower, so it reaches the goal about 16\,s sooner.
+\end{itemize}
+
+\textbf{2. PRM takes much longer to prepare than RRT takes to plan.} Building the PRM roadmap took about 8\,min, while RRT found its plan in about 8\,s. Once the roadmap is built, a PRM query takes only about 0.2\,s, so PRM pays off when the same roadmap is reused for many queries in a static scene.
+
+\end{document}

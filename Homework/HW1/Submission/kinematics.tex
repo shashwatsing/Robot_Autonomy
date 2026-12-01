@@ -1,0 +1,84 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.7in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+% Shows the screenshot if the file exists, otherwise a labeled placeholder box.
+\newcommand{\screenshot}[3]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=#2,height=#3,keepaspectratio]{#1}}%
+    {\fbox{\parbox[c][#3][c]{#2}{\centering\small Screenshot placeholder\\\texttt{\detokenize{#1}}}}}}
+
+\newcommand{\studentname}{Shashwat Singh}
+\newcommand{\andrewid}{shashwa3}
+
+\begin{document}
+
+%======================================================================
+% KINEMATICS SECTION
+%======================================================================
+\begin{center}
+  {\large\bfseries 16-662 Robot Autonomy -- Homework 1: Kinematics}\\[2pt]
+  \studentname\ (\andrewid)
+\end{center}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+
+\section*{Forward Kinematics}
+
+End-effector poses $T = \begin{bmatrix} R & t \\ 0 & 1 \end{bmatrix}$ in the base frame (positions in meters).
+
+\textbf{$q_1 = [0,\ 0,\ 0,\ 0,\ 0,\ 0,\ 0]$}\,rad
+\[
+T_1 = \begin{bmatrix}
+ 1.0000 &  0.0000 &  0.0000 & 0.0880 \\
+ 0.0000 & -1.0000 &  0.0000 & 0.0000 \\
+ 0.0000 &  0.0000 & -1.0000 & 0.9260 \\
+ 0 & 0 & 0 & 1
+\end{bmatrix}
+\]
+
+\textbf{$q_2 = [0,\ 0,\ -0.7854,\ -0.2618,\ 0.3491,\ 0.2618,\ -1.3090]$}\,rad
+\[
+T_2 = \begin{bmatrix}
+ 0.6494 &  0.7587 &  0.0519 &  0.1571 \\
+ 0.7552 & -0.6514 &  0.0733 & -0.1026 \\
+ 0.0894 & -0.0083 & -0.9960 &  0.9360 \\
+ 0 & 0 & 0 & 1
+\end{bmatrix}
+\]
+
+\textbf{$q_3 = [0,\ 0,\ 0.5236,\ -1.0472,\ -1.1345,\ 0.7854,\ 0]$}\,rad
+\[
+T_3 = \begin{bmatrix}
+  0.9802 & -0.1811 & -0.0805 & 0.4014 \\
+ -0.1741 & -0.5926 & -0.7865 & 0.0874 \\
+  0.0948 &  0.7849 & -0.6124 & 0.8553 \\
+ 0 & 0 & 0 & 1
+\end{bmatrix}
+\]
+
+\section*{Inverse Kinematics}
+
+Damped least squares with $C = \mathrm{diag}(10^6, 10^6, 10^6, 10^3, 10^3, 10^3)$ and $W = \mathrm{diag}(1, 1, 100, 100, 1, 1, 100)$, starting from $q_{\text{init}} = [0,\ 0,\ 0,\ -2.11,\ 0,\ 3.65,\ -0.785]$\,rad.
+
+Final joint angles achieving $(R_g, t_g)$, in radians:
+\[
+q = [\,0.6331,\ 0.3282,\ -0.7546,\ -2.0774,\ -0.1320,\ 3.9167,\ -2.8231\,]
+\]
+Residual error: position $8.65 \times 10^{-7}$\,m, orientation $5.00 \times 10^{-4}$\,rad.
+
+\begin{figure}[H]
+  \centering
+  \screenshot{ik_configuration.png}{0.4\textwidth}{0.22\textheight}
+  \caption{Robot moved to the IK joint configuration using the position controller.}
+  \label{fig:ik}
+\end{figure}
+
+\end{document}

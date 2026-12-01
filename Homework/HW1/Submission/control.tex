@@ -1,0 +1,63 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.6in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+
+% Shows the screenshot if the file exists, otherwise a labeled placeholder box.
+\newcommand{\screenshot}[3]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=#2,height=#3,keepaspectratio]{#1}}%
+    {\fbox{\parbox[c][#3][c]{#2}{\centering\small Screenshot placeholder\\\texttt{\detokenize{#1}}}}}}
+
+\newcommand{\studentname}{Shashwat Singh}
+\newcommand{\andrewid}{shashwa3}
+
+\begin{document}
+
+%======================================================================
+% CONTROL SECTION (single page)
+%======================================================================
+\begin{center}
+  {\large\bfseries 16-662 Robot Autonomy -- Homework 1: Control}\\[2pt]
+  \studentname\ (\andrewid)
+\end{center}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{fixed_whiteboard.png}
+    \caption{Static whiteboard.}
+  \end{minipage}\hfill
+  \begin{minipage}{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{oscillating_whiteboard.png}
+    \caption{Oscillating whiteboard.}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \screenshot{max_amplitude.png}{0.42\textwidth}{0.18\textheight}
+  \caption{Impedance control with the whiteboard near its maximum amplitude, closest to the robot ($t \approx 4$\,s).}
+\end{figure}
+
+\textbf{Force and impedance control behavior under fixed board.}
+
+Force Control: The force controller commands 15\,N directly with no damping, so the arm accelerates freely into the board, causing a large impact spike before settling at 15\,N with some fluctuations.
+
+Impedance Control: The impedance controller uses a virtual spring-damper that pulls the hand toward a target position behind the board, so the force appears only because the board blocks the spring; it settles faster and more smoothly, with a smaller impact spike than force control.
+
+\textbf{Force and impedance control behavior under oscillating board.}
+
+Force Control: In force control, the robot arm applies a constant force of 15\,N on the whiteboard regardless of where the board is, so the force mostly stays near the target force even while the board moves. However, the arm has no damping, so when the board moves away it briefly loses contact and then slams back into it, causing abrupt spikes in the force.
+
+Impedance Control: In impedance control, the robot arm tries to reach a target position behind the whiteboard, so the force depends on how far the board pushes the hand away from that target. When the whiteboard moves toward the robot, it pushes the spring further, so the force rises smoothly to about 62\,N near the board's maximum amplitude at approximately 4 seconds and then falls back toward 15\,N as the board moves away. However, the arm moves smoothly and stays in contact with the board the whole time because of the damping term.
+
+\end{document}

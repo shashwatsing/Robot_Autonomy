@@ -1,0 +1,317 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{needspace}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric}
+\usepackage[colorlinks=true, urlcolor=blue, linkcolor=black]{hyperref}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist{itemsep=2pt, topsep=3pt}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\emergencystretch}{3em}
+
+\definecolor{robotc}{RGB}{200,60,60}
+\definecolor{humanc}{RGB}{50,100,200}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Touch-Sensing Nine Holes}\\[4pt]
+  {\large 16-662 Robot Autonomy -- Group Project Plan}\\[2pt]
+  Draft for the team, November 18, 2026
+\end{center}
+
+\section*{1. The Idea}
+
+A human and the Franka play \textbf{Nine Holes} with the wooden blocks from the labs, on a 3$\times$3 board taped on the table. Each side has \textbf{3 blocks} of its own colour. The game has two phases:
+\begin{enumerate}
+  \item \textbf{Placement:} players take turns placing their 3 blocks on empty points.
+  \item \textbf{Movement:} once all 6 blocks are down, players take turns moving one of their own blocks to any empty point.
+\end{enumerate}
+Whoever first gets 3 blocks in a line wins, in either phase.
+
+There is no camera (the course does not provide or support one). So after each human turn, the robot \textbf{works out the human's move by touch}: it pokes points from above and feels for blocks with its proprioception (joint encoders and torque sensing). It keeps the board in memory, so it only has to find what changed.
+
+\textbf{Why it is interesting:}
+\begin{itemize}
+  \item \textbf{Perception without vision.} The board state comes entirely from contact, so the robot has to plan where to touch. The game rules narrow down where the human could have moved, which keeps the number of pokes small.
+  \item \textbf{Game reasoning with an LLM.} GPT (through the OpenAI API) chooses every robot move from a text description of the board, and our code checks each move against the rules.
+  \item \textbf{Manipulation on a crowded board.} In the movement phase the robot picks its blocks up off a board with 6 of the 9 points occupied, which needs careful grasp clearances.
+  \item \textbf{Working with a human.} The robot shares the board with a person, so turn-taking and safety have to be designed, not bolted on.
+\end{itemize}
+
+\section*{2. Deliverables and Dates}
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\textwidth}{l l X}
+    \toprule
+    Deliverable & Due & Requirements (from the handout) \\
+    \midrule
+    Progress presentation & Nov 30 / Dec 2 & About 8 min plus 2--3 min of feedback. What works so far and what is left. \\
+    Final report & Dec 11, no extensions & 2--3 pages including pictures, two-column IEEE conference style (like ICRA/IROS). \\
+    Final video & Dec 11, no extensions & 1--3 min of the robot doing the task autonomously. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The presentation and the report both need: (1) motivation, (2) the overall framework, (3) the individual components, (4) how the work was divided, and (5) results of autonomous runs, including what did not work. We also need one shared code base for the group.
+
+\needspace{22\baselineskip}
+\section*{3. Physical Setup}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[scale=0.75, every node/.style={font=\small}]
+    % robot base
+    \draw[fill=gray!25] (-1.2,-1.7) rectangle (1.2,-0.7);
+    \node at (0,-1.2) {Robot base};
+    \draw[-{Latex}, thick] (0,-0.6) -- (0,1.0) node[pos=0.4, right] {$+x$};
+    % board: 9 points, lines incl. diagonals
+    \begin{scope}[shift={(-1.5,1.6)}]
+      \foreach \i in {0,1,2} {
+        \draw[gray, thick] (0,\i*1.5) -- (3,\i*1.5);
+        \draw[gray, thick] (\i*1.5,0) -- (\i*1.5,3);
+      }
+      \draw[gray, thick, dashed] (0,0) -- (3,3);
+      \draw[gray, thick, dashed] (0,3) -- (3,0);
+      \foreach \r in {0,1,2} {
+        \foreach \c in {0,1,2} {
+          \pgfmathtruncatemacro{\n}{3*(2-\r)+\c+1}
+          \fill[white] (\c*1.5,\r*1.5) circle (0.26);
+          \draw[gray] (\c*1.5,\r*1.5) circle (0.26);
+          \node[gray, font=\footnotesize] at (\c*1.5,\r*1.5) {\n};
+        }
+      }
+      % example blocks
+      \fill[humanc] (-0.25,2.75) rectangle ++(0.5,0.5);
+      \fill[robotc] (1.25,1.25) rectangle ++(0.5,0.5);
+      \node[above] at (1.5,3.35) {3$\times$3 board (points and lines taped on the table)};
+    \end{scope}
+    % robot supply
+    \foreach \i in {0,...,2} {
+      \fill[robotc!70] (3.6,2.15+\i*0.75) rectangle ++(0.5,0.5);
+    }
+    \node[align=center] at (3.85,1.5) {Robot's 3 blocks\\(3 side slots)};
+    \node[align=center, text=humanc] at (-3.7,3.1) {Human holds\\their 3 blocks};
+  \end{tikzpicture}
+  \caption{Top view (schematic, not to scale; final positions come from \texttt{Environment.py}). Blocks sit on the 9 points, numbered 1--9. The dashed diagonals mark two of the eight winning lines. Red is the robot's colour and blue is the human's (colours to be decided).}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Board:} 9 points, numbered 1--9 as in the figure, with the lines between them taped on the table so people place blocks near the points.
+  \item \textbf{Point spacing: wider than Lab 3} (Lab 3 used 5.5\,cm), probably 7--8.5\,cm. See Section 5.5 for why. To be confirmed in sim.
+  \item \textbf{Robot's blocks:} 3 blocks that start in 3 fixed side slots (we can reuse the Lab 3 side-slot code). After placement they live on the board, and the robot tracks where they are.
+  \item \textbf{Human's blocks:} the human holds their 3 blocks in their hand and places them directly on the board, so there is nothing to plan for them.
+  \item \textbf{Hardware:} the Franka arm with the standard Franka gripper (two parallel fingers, at most 8\,cm open), as in the earlier homeworks and labs. We use the same MuJoCo model (\texttt{franka\_emika\_panda}) and the same frankapy interface on the lab PC. The gripper stays on, as the handout requires; it grasps blocks top-down, and with the fingers closed it is also the poking tool.
+  \item \textbf{One robot:} each robot is mounted slightly differently relative to the shelves, so we should pick one robot and stay on it. Lab 3's guide mode (the robot hovers over each planned position) can be used to put the tape in the right place.
+\end{itemize}
+
+\section*{4. How a Game Runs}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+      node distance=0.45cm,
+      box/.style={draw, rounded corners, fill=gray!8, align=center, text width=10.8cm, minimum height=0.85cm, font=\small},
+      rbox/.style={box, fill=robotc!12},
+      hbox/.style={box, fill=humanc!12},
+      lab/.style={font=\footnotesize, fill=white, inner sep=1pt},
+      arr/.style={-{Latex}, thick}]
+    \node[box] (start) {Start: empty board, choose who goes first};
+    \node[rbox, below=of start] (choose) {GPT chooses the robot's move\\(checked against the rules; retried if illegal)};
+    \node[rbox, below=of choose] (act) {\mbox{\textbf{Placement:} take a block from a side slot, put it on an empty point}\\\mbox{\textbf{Movement:} lift one of its blocks off the board,}\\\mbox{put it on any empty point. Then check for a line}};
+    \node[hbox, below=of act] (human) {Human places or moves a block,\\steps back, and signals ``done'' (Enter)};
+    \node[hbox, below=of human] (poke) {Robot pokes to find what changed: the newly filled point,\\and in the movement phase, the point the block left.\\Updates the board, checks for a line};
+    \coordinate (L) at (-6.4,0);
+    \coordinate (R) at (6.4,0);
+
+    \draw[arr] (start) -- node[lab, right=2pt] {robot first} (choose);
+    \draw[arr] (choose) -- (act);
+    \draw[arr] (act) -- (human);
+    \draw[arr] (human) -- (poke);
+    \draw[arr] (start.west) -- (start.west -| L) -- node[lab, pos=0.5, left=2pt, align=right] {human\\first} (human.west -| L) -- (human.west);
+    \draw[arr] (poke.east) -- (poke.east -| R) -- node[lab, pos=0.5, right=2pt, align=left] {no line\\yet} (choose.east -| R) -- (choose.east);
+  \end{tikzpicture}
+  \caption{One game. It ends when either side makes a line, or as a draw after 6 movement-phase moves each (Section 5.1). The robot keeps the board in memory; it only has to sense what the human changed.}
+\end{figure}
+
+\section*{5. Components}
+
+\textbf{Simulation first.} We build and test everything in MuJoCo before moving to the real robot. In sim, the human's move is applied by moving a block's free joint to the new point, either typed in the terminal or chosen by a simple scripted player. The poke runs in sim as well, so the detection logic is tested before robot time.
+
+\subsection*{5.1 Game Rules and Move Selection}
+\begin{itemize}
+  \item \textbf{Board state:} 9 points, each \emph{robot}, \emph{human} or \emph{empty}, plus the phase, whose turn it is, and the movement-phase move count.
+  \item \textbf{Rules (decided):} use the free-move variant with eight winning lines (three rows, three columns and two diagonals). Move one of your blocks to any empty point. The opening player can place the first block on any of the nine points. If nobody has a line after \textbf{6 movement-phase moves each}, the game is a draw.
+  \item \textbf{Why these rules:} we checked the common variants offline by solving them exactly. The script, \texttt{morris\_solver.py}, is kept in this folder as a record only and is not part of the system:
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{6.4cm} X}
+    \toprule
+    Rule set & Result with perfect play \\
+    \midrule
+    \textbf{With diagonals:} 8 winning lines; slide along any drawn line & \textbf{First player wins} by placing the first block in the centre. If the first block may not go in the centre, it is a \textbf{draw}. Opening on an edge point loses. \\
+    \textbf{Orthogonal only:} rows and columns win; slide up, down, left or right & Draw \\
+    \textbf{Free moves:} 8 winning lines; move to \emph{any} empty point & Draw \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item The 6-move cap keeps a game short enough for robot time and the video.
+  \item \textbf{Move selection: GPT only.} Each robot turn, send GPT the rules, the board, the phase and whose turn it is, and ask for a move in a fixed, easy-to-parse format. Including the list of legal moves in the prompt should cut down on illegal answers; that is worth testing.
+  \item \textbf{Bad answers:} if GPT's move is illegal or cannot be parsed, tell it why and ask again, up to 3 times. After that, play a random legal move. Log every request, answer, retry and fallback for the results section.
+  \item \textbf{Practicalities:} check early whether the lab PC can reach the OpenAI API and how we store the API key there. Set a timeout on each call, and record response times.
+  \item \textbf{Done when:} the rules have unit tests (lines, legal moves to any empty point, all nine opening placements, move cap), and a full game against GPT can be played in the terminal.
+\end{itemize}
+
+\subsection*{5.2 Touch Sensing (Poking)}
+\begin{itemize}
+  \item \textbf{Guarded poke:} close the gripper, hover above the point, then move straight down with \emph{low stiffness} towards a target about 2\,cm above the table. Blocks are 4\,cm tall, so the fingertips never reach the table.
+  \item \textbf{Detection:} if the point is empty, the hand reaches the target. If a block is there, the hand stops on the block top, about 2\,cm above the target. That gap is far larger than the encoder error. Frankapy may also be able to stop a move when the contact force passes a threshold (check the \texttt{goto\_pose} options); using both checks is more robust.
+  \item \textbf{Placement phase:} the human added one block, so poke the empty points and stop at the first hit. If every point but one is confirmed empty, the block must be on the last one, so skip that poke.
+  \item \textbf{Movement phase:} exactly 3 points are empty before the human moves. Two things to find:
+  \begin{enumerate}
+    \item \emph{Where the block went:} one of those 3 empty points. At most 2 pokes, since the third is inferred.
+    \item \emph{Where it came from:} one of the three points the human previously occupied. Poke up to two of them to find the vacated point. If both still hold blocks, infer the third.
+  \end{enumerate}
+  So a movement turn needs 2 to 4 pokes for a legal move. Candidates are poked in a fixed order (for example, nearest first, to keep arm travel short).
+  \item \textbf{Edge cases:} if the pokes don't fit any legal move (the human forgot to move, moved illegally, or bumped a block), re-poke, then ask in the terminal. An optional ``verify'' mode pokes the robot's own points to check nothing was knocked.
+  \item \textbf{Done when:} detection is correct in MuJoCo first, then in repeated trials on the real robot in both phases, including blocks placed about 1\,cm off the point, and the poke does not move the block.
+\end{itemize}
+
+\subsection*{5.3 Motion Library}
+\begin{itemize}
+  \item Reuse the Lab 3 pipeline: \texttt{ExportPlan.py} plans on a laptop, checks the plan in MuJoCo, and writes a JSON file; \texttt{RunReal.py} on the lab PC only plays it back.
+  \item Every motion comes from a small fixed set: home; pick from each of the 3 side slots; \textbf{pick from each of the 9 points}; place on each of the 9 points; hover above each of the 9 points for poking. After every pick, read the gripper width: about 4\,cm means a block is held, and nearly closed means the grasp missed. A movement turn is a pick from one point followed by a place on any empty point. With wide spacing and transit moves above block height, none of these depend on what is on the board, so they can all be planned and checked once.
+  \item The poke's final down-stroke is the exception: it is a live, low-stiffness move from the hover pose, not a stored joint path.
+  \item The lab PC then runs only the game loop and looks up stored motions. No online motion planning is needed.
+  \item \textbf{Done when:} every library motion passes the MuJoCo check (block placement accuracy, shelf clearance) and plays back on the real robot.
+\end{itemize}
+
+\subsection*{5.4 Turn Signal and Safety}
+\begin{itemize}
+  \item The robot must never move while a hand could be on the board. Start with the human pressing \textbf{Enter} after their move and stepping back.
+  \item Stretch goal: the human \textbf{taps the robot's hand} to end their turn, detected as a spike in the external force while the robot waits in a fixed pose.
+  \item Usual lab rules: never alone, one person always on the e-stop.
+\end{itemize}
+
+\subsection*{5.5 Board Layout Study (Point Spacing)}
+\begin{itemize}
+  \item In Lab 3 we measured that the open fingers reach 4.0--5.6\,cm from the block centre along the opening axis. At 5.5\,cm spacing the nearest face of a neighbouring block is only 3.5\,cm away, so the robot cannot grasp or release a block between two occupied neighbours on that axis. That is why the axe pattern was infeasible.
+  \item This matters even more here: in the movement phase 6 of the 9 points are occupied, and the robot must \emph{pick} its blocks off that crowded board as well as place them.
+  \item The 8\,cm maximum opening matches the Lab 3 measurement: fully open, the inner finger faces sit 4.0\,cm from the block centre.
+  \item Rough numbers: about \textbf{8.5\,cm} spacing with the gripper fully open, or about \textbf{7\,cm} if the gripper opens only about 1\,cm wider than the block. Opening the gripper just wide enough for each pick also helps.
+  \item Also check reach: in Lab 3, top-down grasps closer than about $x = 0.30$\,m folded joint 4 close to its limit, so a wider board has to sit far enough out.
+  \item \textbf{Done when:} a spacing is chosen, and picking from and placing on every point, next to every possible set of neighbours, passes in MuJoCo.
+\end{itemize}
+
+\subsection*{5.6 Stretch Goals}
+\begin{itemize}
+  \item Resetting after a game: the robot picks its 3 blocks off the board (it knows where they are) and returns them to the side slots, and the human takes back their own.
+  \item Tap to end a turn (Section 5.4).
+  \item Comparing GPT models or prompt styles (for example, with and without the list of legal moves), or playing against random legal moves.
+\end{itemize}
+
+\section*{6. Risks and Mitigations}
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.2cm} X}
+    \toprule
+    Risk & Mitigation \\
+    \midrule
+    Fingers hit neighbouring blocks when picking or releasing & Wider spacing (Section 5.5), checked in sim for every neighbour combination \\
+    Human places a block off the point & Tape marks; a poke at the point still hits a block offset by about 1.5\,cm; extra spacing gives room \\
+    Poke reports the wrong answer & 2\,cm height gap plus a force check; tune the threshold from recorded trials; measure the real table height on our robot \\
+    Pokes don't match any legal move & Re-poke, then ask in the terminal (Section 5.2) \\
+    Poke pushes or tips the block & Low stiffness, slow, purely vertical motion \\
+    Game cycles in the movement phase & Draw after 6 movement-phase moves each (Section 5.1) \\
+    Robot moves while a hand is on the board & Explicit ``done'' signal, human steps back, e-stop always held \\
+    GPT returns an illegal or unreadable move & Retry with the reason, up to 3 times, then a random legal move \\
+    Lab PC cannot reach the OpenAI API, or calls are slow & Check in week one; timeout on each call; if blocked, make the call from a laptop and pass the move to the lab PC \\
+    Our robot differs from the sim & Stay on one robot; place the tape with Lab 3's guide mode \\
+    Gripper jams or drops a block (seen in Lab 1) & Check the gripper width after each pick and retry a missed grasp; the handout does not deduct points for gripper faults \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{7. Milestones}
+
+Simulation first, and placeholders first, as the handout suggests: the human's move is \emph{typed in} until poking works.
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\textwidth}{l l X}
+    \toprule
+    ID & Target & Milestone \\
+    \midrule
+    M1 & Nov 21 & Game logic tested; GPT plays full games in the terminal; spacing chosen; motion library passing in MuJoCo \\
+    M2 & Nov 24 & Full games in MuJoCo: GPT's moves executed by the robot, simulated human moves, poke detection in sim (both phases) \\
+    M3 & Nov 29 & Real robot plays full games; poke detection on the real robot, at least in the placement phase \\
+    -- & Nov 30 / Dec 2 & \textbf{Progress presentation} (show M1--M3, plan for the rest) \\
+    M4 & Dec 6 & Poke detection in the movement phase on the real robot; evaluation trials; any stretch goals \\
+    M5 & Dec 10 & Video recorded and edited; report written (both due Dec 11) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{8. Workstreams}
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\textwidth}{l X l}
+    \toprule
+    Workstream & Scope & Owner(s) \\
+    \midrule
+    A. Rules and GPT & 5.1: board state, rules, move cap, GPT prompt and parsing, retries, logging & \rule{3.2cm}{0.4pt} \\
+    B. Touch sensing & 5.2: guarded poke, detection threshold, poke order for both phases, trials & \rule{3.2cm}{0.4pt} \\
+    C. Motion library and sim & 5.3, 5.5: spacing study, Lab 3 code changes, export and MuJoCo checks & \rule{3.2cm}{0.4pt} \\
+    D. Integration and robot runs & 5.4: game loop on the lab PC, turn signal, safety, real-robot testing & \rule{3.2cm}{0.4pt} \\
+    E. Presentation, report, video & Slides, IEEE report, video editing (everyone contributes sections) & \rule{3.2cm}{0.4pt} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{9. What We Measure (for the Results Section)}
+\begin{itemize}
+  \item \textbf{Poke accuracy:} correct detections over repeated trials, with blocks centred and about 1\,cm off the point.
+  \item \textbf{Pokes per turn:} average and maximum in each phase.
+  \item \textbf{Grasp and placement:} successful picks from a crowded board, and offset of placed blocks from the points.
+  \item \textbf{Games:} number played, wins, draws and losses for the robot, and time per turn.
+  \item \textbf{GPT:} share of moves that were legal on the first try, retries per move, how often the random fallback was needed, and response time.
+\end{itemize}
+
+\section*{10. Decisions}
+
+\textbf{Decided (Nov 18):}
+\begin{enumerate}
+  \item \textbf{Rules:} Nine Holes with free movement and eight winning lines. Any point is legal for the first placement.
+  \item \textbf{Draw rule:} draw after 6 movement-phase moves each.
+  \item \textbf{Who starts:} chosen at the start of each game.
+  \item \textbf{Turn signal:} Enter; tapping the robot's hand is a stretch goal.
+  \item \textbf{Move selection:} GPT through the OpenAI API only. Illegal or unreadable answers are retried with feedback up to 3 times, then a random legal move is played. No game solver in the system.
+  \item \textbf{Development:} everything is built and tested in MuJoCo first.
+\end{enumerate}
+
+\textbf{Still open:}
+\begin{enumerate}
+  \item Point spacing (after the sim study) and block colours.
+  \item Which robot we use, and when we can book time on it.
+  \item Which GPT model, whether the lab PC can reach the OpenAI API, and where the API key lives.
+  \item Owners for each workstream (Section 8).
+\end{enumerate}
+
+\end{document}
